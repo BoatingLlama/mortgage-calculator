@@ -229,3 +229,29 @@ test("rejects a date window that runs backwards", () => {
     extraPayments: []
   }), RangeError);
 });
+test("processes regular extras before principal-only extras on the same date", () => {
+  const events = generateExtraPaymentEvents({
+    ...window,
+    extraPayments: [
+      {
+        id: "principal",
+        type: "one-time",
+        date: "2025-04-01",
+        amount: 200,
+        treatment: "principal-only"
+      },
+      {
+        id: "regular",
+        type: "one-time",
+        date: "2025-04-01",
+        amount: 100,
+        treatment: "regular"
+      }
+    ]
+  });
+
+  assert.deepEqual(
+    events.map(event => event.sourceId),
+    ["regular", "principal"]
+  );
+});

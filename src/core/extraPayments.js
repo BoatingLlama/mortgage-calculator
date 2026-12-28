@@ -218,7 +218,15 @@ export function generateExtraPaymentEvents({
     );
   }
 
-  events.sort((a, b) => a.date.localeCompare(b.date));
+const treatmentOrder = {
+  regular: 0,
+  "principal-only": 1
+};
+
+events.sort((a, b) =>
+  a.date.localeCompare(b.date) ||
+  treatmentOrder[a.treatment] - treatmentOrder[b.treatment]
+);
 
   return events;
 }
