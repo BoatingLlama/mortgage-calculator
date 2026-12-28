@@ -99,6 +99,8 @@ export function calculateAmortizationWithExtras({
     const openingAccruedInterest = accruedInterest;
 
     const interest = calculateInterestBetweenDates({
+      frequency,
+      firstPaymentDate,
       principal: balance,
       annualRatePercent,
       startDate: previousDate,

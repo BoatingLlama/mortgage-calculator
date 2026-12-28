@@ -2,9 +2,9 @@
 
 A local-first, single-page Progressive Web App. No account, backend, analytics, or cloud database.
 
-## Stage 1 status
+## Interest method
 
-This is the project foundation only. The financial engine and user interface are intentionally not implemented yet.
+One equivalent rate per payment period, partial periods prorated by days, interest rounded to cents, payment rounded up. Lender statements may differ.
 
 ## Requirements
 

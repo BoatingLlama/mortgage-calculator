@@ -113,6 +113,8 @@ test("principal-only extra payment reduces the balance used for future interest"
     annualRatePercent: mortgage.annualRatePercent,
     startDate: "2025-01-10",
     endDate: "2025-01-15",
+    frequency: mortgage.frequency,
+    firstPaymentDate: mortgage.firstPaymentDate,
     compounding: "semiannually"
   });
 

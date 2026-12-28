@@ -1,24 +1,470 @@
+
 <!doctype html>
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#14283f" />
-    <meta name="description" content="A private, offline-capable mortgage and loan calculator." />
+    <meta name="description" content="A private, offline mortgage and loan calculator." />
     <title>Mortgage & Loan Calculator</title>
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/icon-180.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Mortgage" />
   </head>
+
   <body>
     <main class="app-shell">
+
+      <!-- HEADER -->
       <header class="app-header">
-        <p class="eyebrow">PRIVATE · LOCAL · OFFLINE-CAPABLE</p>
-        <h1>Mortgage & Loan Calculator</h1>
-        <p class="intro">Project foundation is running. The calculation engine comes next.</p>
+        <div class="brand-mark">M</div>
+        <div>
+          <p class="eyebrow">PRIVATE FINANCIAL TOOLS</p>
+          <h1>Mortgage Calculator</h1>
+          <p class="intro">Understand your mortgage. Plan your future.</p>
+        </div>
       </header>
-      <section class="status-panel" aria-labelledby="status-title">
-        <h2 id="status-title">Stage 1 · Project foundation</h2>
-        <p id="runtime-status">Checking the application…</p>
+      <p class="notice" id="install-help"><strong>Put it on your screen:</strong><br />iPhone: tap Share, then Add to Home Screen.<br />Mac (Safari): File, then Add to Dock.</p>
+      <p id="offline-status" aria-live="polite"></p>
+
+      <section class="file-panel" aria-label="Mortgage file controls">
+        <div class="file-actions">
+          <button type="button" class="secondary-button file-button" id="save-mortgage">Save mortgage file</button>
+          <button type="button" class="secondary-button file-button" id="open-mortgage">Open saved mortgage</button>
+          <input id="mortgage-file-input" type="file" accept=".json,application/json" hidden />
+        </div>
+        <p id="file-status" class="file-status" aria-live="polite">Your numbers are remembered on this device. Nothing is uploaded.</p>
       </section>
+
+      <!-- MORTGAGE TYPE -->
+      <section class="mode-panel" aria-label="Mortgage type">
+        <div>
+          <p class="eyebrow">START HERE</p>
+          <h2>What would you like to calculate?</h2>
+        </div>
+        <div class="mode-options">
+          <label class="mode-option"><input type="radio" name="mortgage-mode" value="new" checked /> <span><strong>New mortgage</strong><small>Calculate payments for a mortgage you are starting.</small></span></label>
+          <label class="mode-option"><input type="radio" name="mortgage-mode" value="existing" /> <span><strong>Existing mortgage</strong><small>Enter payments already made and project what remains.</small></span></label>
+        </div>
+      </section>
+
+      <!-- MAIN CALCULATOR -->
+      <section class="calculator-layout">
+
+        <!-- MORTGAGE INPUTS -->
+        <form id="mortgage-form" class="input-panel">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">MORTGAGE DETAILS</p>
+              <h2>Loan information</h2>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="principal">Mortgage amount ($)</label>
+            <input
+              id="principal"
+              type="number"
+              min="0.01"
+              step="0.01"
+              value="350000"
+              required
+            />
+          </div>
+
+          <div class="field">
+            <label for="interest-rate">Annual interest rate (%)</label>
+            <input
+              id="interest-rate"
+              type="number"
+              min="0"
+              step="0.001"
+              value="4.5"
+              required
+            />
+          </div>
+
+          <div class="field">
+            <label for="amortization">Amortization period (years)</label>
+            <input
+              id="amortization"
+              type="number"
+              min="1"
+              max="100"
+              step="1"
+              value="25"
+              required
+            />
+          </div>
+
+          <div class="field">
+            <label for="frequency">Payment frequency</label>
+            <select id="frequency">
+              <option value="weekly">Weekly</option>
+              <option value="biweekly" selected>Biweekly</option>
+              <option value="monthly">Monthly</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="compounding">Interest compounding</label>
+            <select id="compounding">
+              <option value="semiannually" selected>
+                Semiannually (Canadian standard)
+              </option>
+              <option value="monthly">Monthly</option>
+              <option value="annually">Annually</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="loan-start">Mortgage start date</label>
+            <input id="loan-start" type="date" required />
+          </div>
+
+          <div class="field">
+            <label for="first-payment">First payment date</label>
+            <input id="first-payment" type="date" required />
+          </div>
+
+          <button type="submit" class="calculate-button">
+            Calculate mortgage
+          </button>
+
+          <p class="privacy-note">
+            <span class="status-dot"></span>
+            Calculations run locally in your browser.
+          </p>
+        </form>
+
+        <!-- HISTORICAL PAYMENTS: EXISTING MORTGAGE MODE -->
+        <section id="history-panel" class="extra-panel" hidden>
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">PAYMENTS ALREADY MADE</p>
+              <h2>Payment history</h2>
+              <p class="section-description">Enter the payments shown on your mortgage records, one at a time.</p>
+            </div>
+          </div>
+          <p class="notice">Leave the box below ticked and enter only extra payments. Untick it to type in every payment yourself. These are estimates: check them against your lender's statement. You can record past rate changes or add an upcoming renewal rate. Interest is calculated using the rate in effect on each date. When a future rate change takes effect, the scheduled payment is recalculated to keep the original amortization end date where possible.</p>
+          <div class="field">
+            <label for="as-of-date">Calculate mortgage position as of</label>
+            <input id="as-of-date" type="date" required />
+          </div>
+          <div class="field">
+            <label><input id="assume-paid" type="checkbox" checked style="width:auto" /> All regular payments were made on time</label>
+          </div>
+          <form id="history-form">
+            <div class="field">
+              <label for="history-date">Payment date</label>
+              <input id="history-date" type="date" required />
+            </div>
+            <div class="field">
+              <label for="history-amount">Amount paid ($)</label>
+              <input id="history-amount" type="number" min="0.01" step="0.01" placeholder="1200.00" required />
+            </div>
+            <div class="field">
+              <label for="history-type">Payment type</label>
+              <select id="history-type">
+                <option value="scheduled">Regular mortgage payment</option>
+                <option value="extra">Extra payment</option>
+              </select>
+            </div>
+            <div class="field" id="history-treatment-field" hidden>
+              <label for="history-treatment">How was the extra payment applied?</label>
+              <select id="history-treatment">
+                <option value="principal-only">Directly to principal</option>
+                <option value="regular">Interest first, then principal</option>
+              </select>
+            </div>
+            <button type="submit" class="secondary-button">Add payment to history</button>
+          </form>
+          <div class="extra-list-heading"><strong>Payments entered</strong><span id="history-count">0</span></div>
+          <div id="history-list"><p class="extra-empty">No historical payments entered.</p></div>
+          <div class="rate-change-section">
+            <div class="section-heading"><div><p class="eyebrow">INTEREST RATE HISTORY</p><h3>Rate changes and renewals</h3><p class="section-description">Add the date a new rate took effect. You can include a future renewal rate too.</p></div></div>
+            <form id="rate-change-form">
+              <div class="field"><label for="rate-change-date">Effective date</label><input id="rate-change-date" type="date" required /></div>
+              <div class="field"><label for="rate-change-rate">New annual interest rate (%)</label><input id="rate-change-rate" type="number" min="0" step="0.001" placeholder="5.25" required /></div>
+              <button type="submit" class="secondary-button">Add rate change</button>
+            </form>
+            <div class="extra-list-heading"><strong>Rate changes entered</strong><span id="rate-change-count">0</span></div>
+            <div id="rate-change-list"><p class="extra-empty">No rate changes added. The original rate will be used throughout.</p></div>
+            <p class="notice">For future renewals, the calculator estimates a new scheduled payment using the remaining balance, new rate, and remaining original amortization. Your lender may use different dates, rounding, or contract rules.</p>
+          </div>
+        </section>
+
+        <!-- EXTRA PAYMENT INPUTS -->
+        <section class="extra-panel">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">PAYMENT STRATEGY</p>
+              <h2>Extra payments</h2>
+              <p class="section-description">
+                Add lump sums or recurring payments to see how much you can save.
+              </p>
+            </div>
+          </div>
+
+          <form id="extra-form">
+
+            <div class="field">
+              <label for="extra-type">Payment type</label>
+              <select id="extra-type">
+                <option value="one-time">One-time payment</option>
+                <option value="recurring">Recurring payment</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label for="extra-amount">Extra amount ($)</label>
+              <input
+                id="extra-amount"
+                type="number"
+                min="0.01"
+                step="0.01"
+                placeholder="500"
+                required
+              />
+            </div>
+
+            <!-- ONE-TIME PAYMENT -->
+            <div id="one-time-fields">
+              <div class="field">
+                <label for="extra-date">Payment date</label>
+                <input id="extra-date" type="date" required />
+              </div>
+            </div>
+
+            <!-- RECURRING PAYMENT -->
+            <div id="recurring-fields" hidden>
+
+              <div class="field">
+                <label for="recurring-frequency">Frequency</label>
+                <select id="recurring-frequency">
+                  <option value="weekly">Weekly</option>
+                  <option value="biweekly">Biweekly</option>
+                  <option value="monthly">Monthly</option>
+                </select>
+              </div>
+
+              <div class="field">
+                <label for="recurring-start">Start date</label>
+                <input id="recurring-start" type="date" />
+              </div>
+
+              <div class="field">
+                <label for="recurring-end">End date (optional)</label>
+                <input id="recurring-end" type="date" />
+              </div>
+
+            </div>
+
+            <div class="field">
+              <label for="extra-treatment">Payment treatment</label>
+              <select id="extra-treatment">
+                <option value="principal-only">Principal only</option>
+                <option value="regular">
+                  Interest first, then principal
+                </option>
+              </select>
+            </div>
+
+            <button type="submit" class="secondary-button">
+              Add extra payment
+            </button>
+
+          </form>
+
+          <div class="extra-list-heading">
+            <strong>Added payments</strong>
+            <span id="extra-count">0</span>
+          </div>
+
+          <div id="extra-list">
+            <p class="extra-empty">No extra payments added.</p>
+          </div>
+        </section>
+
+        <!-- RESULTS -->
+        <section class="results-panel" aria-live="polite">
+
+          <div class="empty-state" id="empty-state">
+            <div class="empty-icon">⌁</div>
+            <h2>Your mortgage overview</h2>
+            <p>
+              Enter your mortgage details and calculate to see your
+              payment breakdown and projected payoff.
+            </p>
+          </div>
+
+          <div id="results" hidden>
+
+            <div class="section-heading">
+              <div>
+                <p class="eyebrow">YOUR PROJECTION</p>
+                <h2>Mortgage overview</h2>
+              </div>
+              <div class="result-actions">
+                <button type="button" class="print-button" id="print-summary">Print summary</button>
+                <button type="button" class="print-button" id="print-full">Print full report</button>
+              </div>
+            </div>
+
+            <div class="primary-result">
+              <p>Regular payment</p>
+              <strong id="regular-payment">$0.00</strong>
+              <span id="payment-frequency-label">Biweekly</span>
+            </div>
+
+            <div id="renewal-summary" class="notice renewal-summary" hidden>
+              <strong>Payment changes at renewal</strong>
+              <ul id="renewal-summary-list"></ul>
+            </div>
+
+            <div id="current-position" class="current-position" hidden>
+              <div class="metric">
+                <span>Unpaid interest as of selected date</span>
+                <strong id="current-accrued-interest">$0.00</strong>
+              </div>
+              <div class="metric">
+                <span>Total remaining today</span>
+                <strong id="current-total-remaining">$0.00</strong>
+              </div>
+            </div>
+
+            <div class="metrics-grid">
+
+              <div class="metric">
+                <span>Total interest</span>
+                <strong id="total-interest">$0.00</strong>
+              </div>
+
+              <div class="metric">
+                <span>Total payments</span>
+                <strong id="total-payments">$0.00</strong>
+              </div>
+
+              <div class="metric">
+                <span>Mortgage payoff</span>
+                <strong id="payoff-date">-</strong>
+              </div>
+
+              <div class="metric">
+                <span>Number of payments</span>
+                <strong id="payment-count">-</strong>
+              </div>
+
+            </div>
+
+            <!-- EXTRA PAYMENT SAVINGS -->
+            <div id="extra-summary" class="savings-panel" hidden>
+
+              <p class="eyebrow">EXTRA PAYMENT IMPACT</p>
+              <h3>Your potential savings</h3>
+
+              <div class="savings-grid">
+
+                <div>
+                  <span>Interest saved</span>
+                  <strong id="interest-saved">$0.00</strong>
+                </div>
+
+                <div>
+                  <span>Time saved</span>
+                  <strong id="time-saved">0 days</strong>
+                </div>
+
+                <div>
+                  <span>Extra payments applied</span>
+                  <strong id="extra-total">$0.00</strong>
+                </div>
+
+                <div>
+                  <span>Original payoff date</span>
+                  <strong id="baseline-payoff">-</strong>
+                </div>
+
+              </div>
+            </div>
+
+            <!-- LOAN SUMMARY -->
+            <div class="loan-summary">
+
+              <div>
+                <span>Original mortgage</span>
+                <strong id="summary-principal"></strong>
+              </div>
+
+              <div>
+                <span>Interest rate</span>
+                <strong id="summary-rate"></strong>
+              </div>
+
+              <div>
+                <span>Amortization</span>
+                <strong id="summary-amortization"></strong>
+              </div>
+
+            </div>
+
+          </div>
+        </section>
+
+      </section>
+
+      <!-- AMORTIZATION SCHEDULE -->
+      <section id="schedule-section" class="schedule-panel" hidden>
+
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">PAYMENT BREAKDOWN</p>
+            <h2>Amortization schedule</h2>
+            <p class="section-description">
+              See how each payment is divided between interest and principal.
+            </p>
+          </div>
+          <button type="button" class="print-button" id="print-schedule">Print schedule</button>
+        </div>
+
+        <div class="table-container">
+          <table>
+
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Payment date</th>
+                <th>Opening balance</th>
+                <th>Regular payment</th>
+                <th>Interest</th>
+                <th>Principal</th>
+                <th>Extra payment</th>
+                <th>Remaining balance</th>
+              </tr>
+            </thead>
+
+            <tbody id="schedule-body"></tbody>
+
+          </table>
+        </div>
+
+      </section>
+
+      <!-- FOOTER -->
+      <footer>
+        <p>
+          Mortgage & Loan Calculator · Private · Local · Offline-capable
+        </p>
+        <p>
+          Estimates are based on selected calculation conventions
+          and may differ from lender statements.
+        </p>
+      </footer>
+
+      <p class="notice">Estimates only, not financial advice. Check figures against your lender’s statement.</p>
     </main>
+
     <script type="module" src="/src/app.js"></script>
   </body>
 </html>

@@ -31,7 +31,9 @@ export function calculateInterestBetweenDates({
   annualRatePercent,
   startDate,
   endDate,
-  compounding = "semiannually"
+  compounding = "semiannually",
+  frequency,
+  firstPaymentDate
 }) {
   const start = parseDate(startDate, "startDate");
   const end = parseDate(endDate, "endDate");
@@ -42,10 +44,31 @@ export function calculateInterestBetweenDates({
 
   const elapsedDays = (end - start) / DAY_MS;
 
+  if (frequency) {
+    // Each full payment period earns one equivalent periodic rate; partial periods are prorated by days.
+    const m = { annually: 1, semiannually: 2, monthly: 12 }[compounding];
+    if (!m) throw new RangeError("Unsupported compounding.");
+    const perYear = { weekly: 52, biweekly: 26, monthly: 12 }[frequency];
+    const periods = frequency === "monthly"
+      ? monthPosition(end, firstPaymentDate) - monthPosition(start, firstPaymentDate)
+      : elapsedDays / (frequency === "weekly" ? 7 : 14);
+    const growth = Math.pow(1 + annualRatePercent / 100 / m, m * periods / perYear);
+    return Math.round(principal * (growth - 1) * 100) / 100;
+  }
+
   return calculateInterest(
     principal,
     annualRatePercent,
     elapsedDays,
     compounding
   );
+}
+
+function monthPosition(time, anchor) {
+  const [y, m, d] = anchor.split("-").map(Number);
+  const boundary = k => Date.UTC(y, m - 1 + k, Math.min(d, new Date(Date.UTC(y, m + k, 0)).getUTCDate()));
+  const date = new Date(time);
+  let k = (date.getUTCFullYear() - y) * 12 + date.getUTCMonth() - (m - 1);
+  if (boundary(k) > time) k -= 1;
+  return k + (time - boundary(k)) / (boundary(k + 1) - boundary(k));
 }

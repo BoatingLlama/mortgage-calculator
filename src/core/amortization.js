@@ -35,9 +35,13 @@ function calculateIntervalInterest({
   annualRatePercent,
   startDate,
   endDate,
-  compounding
+  compounding,
+  frequency,
+  firstPaymentDate
 }) {
   return calculateInterestBetweenDates({
+    frequency,
+    firstPaymentDate,
     principal: balance,
     annualRatePercent,
     startDate,
@@ -47,6 +51,7 @@ function calculateIntervalInterest({
 }
 
 function remainingBalance({
+  frequency,
   paymentAmount,
   principal,
   annualRatePercent,
@@ -59,6 +64,8 @@ function remainingBalance({
 
   for (const paymentDate of paymentDates) {
     const interest = calculateIntervalInterest({
+      frequency,
+      firstPaymentDate: paymentDates[0],
       balance,
       annualRatePercent,
       startDate: previousDate,
@@ -80,6 +87,7 @@ function remainingBalance({
 }
 
 function findRegularPayment({
+  frequency,
   principal,
   annualRatePercent,
   loanStartDate,
@@ -91,6 +99,7 @@ function findRegularPayment({
 
   while (
     remainingBalance({
+      frequency,
       paymentAmount: high,
       principal,
       annualRatePercent,
@@ -110,6 +119,7 @@ function findRegularPayment({
     const middle = (low + high) / 2;
 
     const balance = remainingBalance({
+      frequency,
       paymentAmount: middle,
       principal,
       annualRatePercent,
@@ -125,7 +135,7 @@ function findRegularPayment({
     }
   }
 
-  return Math.round(high * MONEY_PRECISION) / MONEY_PRECISION;
+  return Math.ceil(high * MONEY_PRECISION - 1e-6) / MONEY_PRECISION;
 }
 
 export function calculateAmortization({
@@ -158,6 +168,7 @@ export function calculateAmortization({
   });
 
   const regularPayment = findRegularPayment({
+    frequency,
     principal,
     annualRatePercent,
     loanStartDate,
@@ -176,6 +187,8 @@ export function calculateAmortization({
     const paymentDate = paymentDates[i];
 
     const interest = calculateIntervalInterest({
+      frequency,
+      firstPaymentDate: paymentDates[0],
       balance,
       annualRatePercent,
       startDate: previousDate,

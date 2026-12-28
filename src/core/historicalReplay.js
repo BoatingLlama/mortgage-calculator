@@ -1,6 +1,6 @@
 
-import { calculateInterestBetweenDates } from "./accrual.js";
 import { validateHistoricalPayments } from "./historicalPayments.js";
+import { calculateInterestAcrossRateChanges, validateRateChanges } from "./rateChanges.js";
 
 const EPSILON = 0.0000001;
 
@@ -52,7 +52,10 @@ export function calculateHistoricalPosition({
   loanStartDate,
   asOfDate,
   payments = [],
-  compounding = "semiannually"
+  rateChanges = [],
+  compounding = "semiannually",
+  frequency,
+  firstPaymentDate
 }) {
   validateInputs({
     principal,
@@ -61,6 +64,7 @@ export function calculateHistoricalPosition({
     asOfDate
   });
 
+  const validatedRates = validateRateChanges({ rateChanges: rateChanges.filter(change => change.date <= asOfDate), loanStartDate, throughDate: asOfDate });
   const validatedPayments = validateHistoricalPayments({
     payments,
     loanStartDate,
@@ -81,12 +85,10 @@ export function calculateHistoricalPosition({
   const history = [];
 
   for (const payment of validatedPayments) {
-    const interest = calculateInterestBetweenDates({
-      principal: balance,
-      annualRatePercent,
-      startDate: previousDate,
-      endDate: payment.date,
-      compounding
+    const interest = calculateInterestAcrossRateChanges({
+      principal: balance, initialRatePercent: annualRatePercent,
+      startDate: previousDate, endDate: payment.date,
+      rateChanges: validatedRates, compounding, frequency, firstPaymentDate
     });
 
     accruedInterest += interest;
@@ -151,12 +153,10 @@ export function calculateHistoricalPosition({
     previousDate = payment.date;
   }
 
-  const interestSinceLastPayment = calculateInterestBetweenDates({
-    principal: balance,
-    annualRatePercent,
-    startDate: previousDate,
-    endDate: asOfDate,
-    compounding
+  const interestSinceLastPayment = calculateInterestAcrossRateChanges({
+    principal: balance, initialRatePercent: annualRatePercent,
+    startDate: previousDate, endDate: asOfDate,
+    rateChanges: validatedRates, compounding, frequency, firstPaymentDate
   });
 
   accruedInterest += interestSinceLastPayment;

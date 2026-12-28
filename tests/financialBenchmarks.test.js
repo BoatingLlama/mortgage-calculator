@@ -30,7 +30,7 @@ function assertMoney(actual, expected, tolerance = 0.01) {
 test("benchmark: calculates the expected regular mortgage payment", () => {
   const result = calculateAmortization(mortgage);
 
-  assertMoney(result.regularPayment, 1741.28);
+  assertMoney(result.regularPayment, 1740.89);
   assert.equal(result.actualPaymentCount, 300);
   assert.equal(result.payoffDate, "2049-12-15");
 });
@@ -38,8 +38,8 @@ test("benchmark: calculates the expected regular mortgage payment", () => {
 test("benchmark: calculates expected total mortgage interest", () => {
   const result = calculateAmortization(mortgage);
 
-  assertMoney(result.totalInterest, 222382.65);
-  assertMoney(result.totalPayments, 522382.65);
+  assertMoney(result.totalInterest, 222261.94);
+  assertMoney(result.totalPayments, 522261.94);
 });
 
 test("benchmark: calculates the effect of a $1,000 principal-only payment", () => {
@@ -53,8 +53,8 @@ test("benchmark: calculates the effect of a $1,000 principal-only payment", () =
     }]
   });
 
-  assertMoney(result.totalInterest, 219978.25);
-  assertMoney(result.interestSaved, 2404.39);
+  assertMoney(result.totalInterest, 219860.04);
+  assertMoney(result.interestSaved, 2401.90);
   assertMoney(result.totalExtraPayments, 1000);
 
   assert.equal(result.payoffDate, "2049-11-15");
@@ -73,9 +73,9 @@ test("benchmark: calculates recurring $100 monthly principal-only payments", () 
     }]
   });
 
-  assertMoney(result.totalInterest, 196946.82);
-  assertMoney(result.interestSaved, 25435.83);
-  assertMoney(result.totalExtraPayments, 26801.22);
+  assertMoney(result.totalInterest, 196852.20);
+  assertMoney(result.interestSaved, 25409.74);
+  assertMoney(result.totalExtraPayments, 26811.90);
 
   assert.equal(result.payoffDate, "2047-06-15");
   assert.equal(result.daysSaved, 914);
