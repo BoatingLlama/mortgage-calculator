@@ -13,6 +13,7 @@ let nextRateChangeId = 1;
 let nextHistoryId = 1;
 let currentMode = "new";
 let editingEntry = null;
+let lastCalculationWindow = null;
 
 const elements = {
   principal: document.querySelector("#principal"),
@@ -112,6 +113,7 @@ for (const [kind, controls] of Object.entries(editForms)) {
 
 function setEditing(kind, id) {
   if (editingEntry) cancelEditing(editingEntry.kind, false);
+  clearError(editForms[kind].form);
   editingEntry = { kind, id };
   editForms[kind].submit.textContent = "Save changes";
   editForms[kind].cancel.hidden = false;
@@ -214,6 +216,8 @@ function updateExtraFields() {
 
   elements.oneTimeFields.hidden = recurring;
   elements.recurringFields.hidden = !recurring;
+  elements.extraDate.required = !recurring;
+  elements.recurringStart.required = recurring;
 }
 
 function renderExtraList() {
@@ -249,8 +253,18 @@ function renderExtraList() {
         : "Interest first";
 
     if (payment.type === "one-time") {
+      let note = "";
+      if (lastCalculationWindow) {
+        if (lastCalculationWindow.mode === "existing" && lastCalculationWindow.asOfDate && payment.date <= lastCalculationWindow.asOfDate) {
+          note = " · Ignored (on or before calculation date)";
+        } else if (lastCalculationWindow.startDate && payment.date < lastCalculationWindow.startDate) {
+          note = " · Ignored (before mortgage start)";
+        } else if (lastCalculationWindow.payoffDate && payment.date > lastCalculationWindow.payoffDate) {
+          note = " · Ignored (after payoff)";
+        }
+      }
       description.textContent =
-        `${formatDate(payment.date)} · ${treatment}`;
+        `${formatDate(payment.date)} · ${treatment}${note}`;
     } else {
       description.textContent =
         `${payment.frequency} from ${formatDate(payment.startDate)}` +
@@ -281,6 +295,7 @@ function renderExtraList() {
       extraPayments = extraPayments.filter(entry => entry.id !== payment.id);
       renderExtraList();
       calculate();
+      autosave();
     });
     remove.setAttribute("aria-label", "Remove extra payment");
     actions.append(edit, remove);
@@ -363,19 +378,20 @@ function renderSchedule(schedule) {
       ? (payment.type === "scheduled" ? payment.amountReceived : 0)
       : (payment.regularPayment ?? 0);
     const extraAmount = historical
-      ? (payment.type === "extra" ? payment.amountReceived : 0)
+      ? (payment.type === "extra" ? (payment.appliedAmount ?? 0) : 0)
       : (payment.totalExtraApplied ?? 0);
-    const openingBalance = historical
-      ? payment.openingBalance
-      : payment.openingBalance;
+    const openingBalance = payment.openingBalance;
     const principalPaid = historical
-      ? (payment.type === "scheduled" ? payment.principalPaid : 0)
+      ? (payment.principalPaid ?? 0)
       : payment.regularPrincipalPaid;
-    const remaining = historical ? payment.totalRemaining : payment.totalRemaining;
+    const remaining = payment.totalRemaining;
+    const unappliedNote = historical && payment.unappliedAmount > 0
+      ? ` · Unapplied ${formatMoney(payment.unappliedAmount)}`
+      : "";
 
     const values = [
       index + 1,
-      `${formatDate(payment.date)}${historical ? " (Actual)" : " (Projected)"}${payment.rateChange ? ` · Rate changed to ${payment.rateChange.annualRatePercent}%` : ""}${payment.newRegularPayment !== null && payment.newRegularPayment !== undefined ? ` · New payment ${formatMoney(payment.newRegularPayment)}` : ""}`,
+      `${formatDate(payment.date)}${historical ? " (Actual)" : " (Projected)"}${payment.rateChange ? ` · Rate changed to ${payment.rateChange.annualRatePercent}%` : ""}${payment.newRegularPayment !== null && payment.newRegularPayment !== undefined ? ` · New payment ${formatMoney(payment.newRegularPayment)}` : ""}${unappliedNote}`,
       formatMoney(openingBalance ?? 0),
       formatMoney(regularPayment),
       formatMoney(payment.interestAccrued ?? 0),
@@ -448,11 +464,21 @@ function renderResults(result, inputs) {
       formatDate(result.baseline.payoffDate);
   }
 
+  lastCalculationWindow = {
+    mode: "new",
+    startDate: inputs.loanStartDate,
+    asOfDate: null,
+    payoffDate: result.payoffDate
+  };
+  renderExtraList();
   renderSchedule(result.schedule);
 }
 
 function updateMode() {
   currentMode = document.querySelector('input[name="mortgage-mode"]:checked').value;
+  if (currentMode === "new" && (editingEntry?.kind === "history" || editingEntry?.kind === "rate")) {
+    cancelEditing();
+  }
   historyPanel.hidden = currentMode !== "existing";
   extraForm.closest(".extra-panel").hidden = false;
   form.querySelector(".section-heading h2").textContent =
@@ -501,6 +527,7 @@ function renderHistoryList() {
       if (index !== -1) historyPayments.splice(index, 1);
       renderHistoryList();
       calculate();
+      autosave();
     });
     actions.append(edit, remove);
     item.append(details, actions);
@@ -579,6 +606,7 @@ function renderRateChanges() {
       if (index !== -1) rateChanges.splice(index, 1);
       renderRateChanges();
       calculate();
+      autosave();
     });
     actions.append(edit, remove);
     item.append(details, actions);
@@ -660,9 +688,15 @@ function calculateExistingMortgage(inputs) {
     item.textContent = `${formatDate(adjustment.date)}: ${formatMoney(adjustment.previousPayment)} → ${formatMoney(adjustment.newPayment)} per payment (${adjustment.annualRatePercent}% rate)`;
     elements.renewalSummaryList.appendChild(item);
   }
+  const immediateAdjustment = result.projection.paymentAdjustments.find(
+    adjustment => adjustment.date === asOfDate
+  );
+  const displayedRegularPayment = immediateAdjustment
+    ? immediateAdjustment.newPayment
+    : result.regularPayment;
   elements.currentAccruedInterest.textContent = formatMoney(result.historicalPosition.accruedInterest);
   elements.currentTotalRemaining.textContent = formatMoney(result.historicalPosition.totalRemaining);
-  elements.regularPayment.textContent = formatMoney(result.regularPayment);
+  elements.regularPayment.textContent = formatMoney(displayedRegularPayment);
   elements.frequencyLabel.textContent = `${inputs.frequency} · future scheduled payment`;
   elements.totalInterest.textContent = formatMoney(result.projection.totalInterest);
   elements.totalPayments.textContent = formatMoney(result.projection.totalPayments);
@@ -671,7 +705,7 @@ function calculateExistingMortgage(inputs) {
   elements.paymentCount.textContent = scheduledCount.toLocaleString("en-CA");
   elements.summaryPrincipal.textContent = formatMoney(result.historicalPosition.balance);
   elements.summaryRate.textContent = rateChanges.length
-    ? `${inputs.annualRatePercent}% starting rate · ${rateChanges.length} change(s)`
+    ? `${inputs.annualRatePercent}% starting rate · ${rateChanges.length} rate change(s) entered`
     : `${inputs.annualRatePercent}% throughout`;
   elements.summaryAmortization.textContent = `${inputs.amortizationYears} years original`; 
 
@@ -682,21 +716,61 @@ function calculateExistingMortgage(inputs) {
     elements.extraTotal.textContent = formatMoney(result.projection.totalExtraPayments);
     elements.baselinePayoff.textContent = result.baselineProjection.payoffDate ? formatDate(result.baselineProjection.payoffDate) : "-";
   }
+  lastCalculationWindow = {
+    mode: "existing",
+    startDate: inputs.loanStartDate,
+    asOfDate,
+    payoffDate: result.projection.payoffDate
+  };
+  renderExtraList();
   renderSchedule(schedule);
   document.querySelector("#results .section-heading h2").textContent = "Existing mortgage projection";
   document.querySelector("#results .eyebrow").textContent = "CURRENT POSITION AND FUTURE PROJECTION";
   document.querySelector("#results .primary-result p").textContent = "Regular future payment";
   document.querySelector("#total-interest").previousElementSibling.textContent = "Future interest (projected)";
   document.querySelector("#total-payments").previousElementSibling.textContent = "Future payments (projected)";
-  document.querySelector("#summary-principal").previousElementSibling.textContent = "Principal remaining today";
+  document.querySelector("#summary-principal").previousElementSibling.textContent = "Principal remaining";
   document.querySelector("#schedule-section h2").textContent = "Payment history and future schedule";
+}
+
+function validateMortgageFormInputs(inputs) {
+  if (!Number.isFinite(inputs.principal) || inputs.principal <= 0) {
+    throw new RangeError("Principal must be greater than zero.");
+  }
+  if (!Number.isFinite(inputs.annualRatePercent) || inputs.annualRatePercent < 0) {
+    throw new RangeError("Annual interest rate must be non-negative.");
+  }
+  if (!Number.isInteger(inputs.amortizationYears) || inputs.amortizationYears < 1 || inputs.amortizationYears > 100) {
+    throw new RangeError("Amortization years must be a whole number between 1 and 100.");
+  }
+  if (!isValidDateString(inputs.loanStartDate) || !isValidDateString(inputs.firstPaymentDate)) {
+    throw new RangeError("Enter valid mortgage start and first payment dates.");
+  }
+  if (inputs.firstPaymentDate <= inputs.loanStartDate) {
+    throw new RangeError("First payment date must be after the loan start date.");
+  }
+}
+
+function hideStaleResults() {
+  elements.emptyState.hidden = false;
+  elements.results.hidden = true;
+  elements.scheduleSection.hidden = true;
+  elements.currentPosition.hidden = true;
+  elements.renewalSummary.hidden = true;
 }
 
 function calculate() {
   clearError(form);
   clearError(historyForm);
+  const inputs = getMortgageInputs();
   try {
-    const inputs = getMortgageInputs();
+    validateMortgageFormInputs(inputs);
+  } catch (error) {
+    hideStaleResults();
+    showError(error.message, form);
+    return;
+  }
+  try {
     if (currentMode === "existing") {
       calculateExistingMortgage(inputs);
     } else {
@@ -713,6 +787,7 @@ function calculate() {
       document.querySelector("#schedule-section h2").textContent = "Amortization schedule";
     }
   } catch (error) {
+    hideStaleResults();
     showError(error.message, currentMode === "existing" ? historyForm : form);
   }
 }
@@ -734,7 +809,10 @@ elements.extraType.addEventListener("change", updateExtraFields);
 elements.historyType.addEventListener("change", () => {
   elements.historyTreatmentField.hidden = elements.historyType.value !== "extra";
 });
-elements.asOfDate.addEventListener("change", calculate);
+elements.asOfDate.addEventListener("change", () => {
+  renderRateChanges();
+  calculate();
+});
 document.querySelector("#assume-paid").addEventListener("change", calculate);
 document.querySelectorAll('input[name="mortgage-mode"]').forEach(input => input.addEventListener("change", updateMode));
 
@@ -756,6 +834,24 @@ function getSavedMortgageData() {
   };
 }
 
+function isValidDateString(value) {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [year, month, day] = value.split("-").map(Number);
+  if (year < 1 || month < 1 || month > 12) return false;
+  const date = new Date(0);
+  date.setUTCHours(0, 0, 0, 0);
+  date.setUTCFullYear(year, month - 1, day);
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+}
+
+function isFinitePositiveNumber(value) {
+  return typeof value === "number" && Number.isFinite(value) && value > 0;
+}
+
+function isFiniteNonNegativeNumber(value) {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0;
+}
+
 function validateSavedMortgageData(data) {
   if (!data || data.format !== "offline-mortgage-calculator" || data.version !== 1) {
     throw new Error("This is not a supported mortgage calculator file.");
@@ -764,26 +860,74 @@ function validateSavedMortgageData(data) {
     throw new Error("The saved file is missing mortgage details or mortgage type.");
   }
   const mortgage = data.mortgage;
-  if (!(Number(mortgage.principal) > 0) || !(Number(mortgage.annualRatePercent) >= 0) || !(Number(mortgage.amortizationYears) > 0) ||
+  if (!isFinitePositiveNumber(mortgage.principal) ||
+      !isFiniteNonNegativeNumber(mortgage.annualRatePercent) ||
+      !Number.isInteger(mortgage.amortizationYears) || mortgage.amortizationYears < 1 || mortgage.amortizationYears > 100 ||
       !["weekly", "biweekly", "monthly"].includes(mortgage.frequency) ||
       !["semiannually", "monthly", "annually"].includes(mortgage.compounding) ||
-      !/^\d{4}-\d{2}-\d{2}$/.test(mortgage.loanStartDate) || !/^\d{4}-\d{2}-\d{2}$/.test(mortgage.firstPaymentDate)) {
+      !isValidDateString(mortgage.loanStartDate) ||
+      !isValidDateString(mortgage.firstPaymentDate) ||
+      mortgage.firstPaymentDate <= mortgage.loanStartDate) {
     throw new Error("The saved mortgage details are invalid or incomplete.");
+  }
+  if (mortgage.asOfDate !== undefined && mortgage.asOfDate !== "") {
+    if (!isValidDateString(mortgage.asOfDate)) {
+      throw new Error("The saved calculation date is invalid.");
+    }
+    if (data.mode === "existing" && mortgage.asOfDate < mortgage.loanStartDate) {
+      throw new Error("The saved calculation date cannot be before the mortgage start date.");
+    }
   }
   for (const key of ["historicalPayments", "rateChanges", "extraPayments"]) {
     if (!Array.isArray(data[key])) throw new Error(`The saved file is missing its ${key} list.`);
   }
-  if (data.historicalPayments.some(p => !/^\d{4}-\d{2}-\d{2}$/.test(p.date) || !(Number(p.amount) > 0) || !["scheduled", "extra"].includes(p.type) || (p.type === "extra" && !["regular", "principal-only"].includes(p.treatment)))) {
-    throw new Error("One or more saved historical payments are invalid.");
+  const historyIds = new Set();
+  for (const p of data.historicalPayments) {
+    if (!p || typeof p !== "object" ||
+        !isValidDateString(p.date) ||
+        !isFinitePositiveNumber(p.amount) ||
+        !["scheduled", "extra"].includes(p.type) ||
+        (p.type === "scheduled" && p.treatment !== undefined) ||
+        (p.type === "extra" && !["regular", "principal-only"].includes(p.treatment))) {
+      throw new Error("One or more saved historical payments are invalid.");
+    }
+    if (p.id !== undefined) {
+      if (typeof p.id !== "string" || !p.id.trim() || historyIds.has(p.id)) {
+        throw new Error("One or more saved historical payment IDs are invalid or duplicated.");
+      }
+      historyIds.add(p.id);
+    }
   }
-  if (data.rateChanges.some(r => !/^\d{4}-\d{2}-\d{2}$/.test(r.date) || !(Number(r.annualRatePercent) >= 0))) {
-    throw new Error("One or more saved rate changes are invalid.");
+  const rateIds = new Set();
+  const rateDates = new Set();
+  for (const r of data.rateChanges) {
+    if (!r || typeof r !== "object" ||
+        !isValidDateString(r.date) ||
+        !isFiniteNonNegativeNumber(r.annualRatePercent) ||
+        rateDates.has(r.date)) {
+      throw new Error("One or more saved rate changes are invalid.");
+    }
+    rateDates.add(r.date);
+    if (r.id !== undefined) {
+      if (typeof r.id !== "string" || !r.id.trim() || rateIds.has(r.id)) {
+        throw new Error("One or more saved rate change IDs are invalid or duplicated.");
+      }
+      rateIds.add(r.id);
+    }
   }
-  if (data.extraPayments.some(p => !(Number(p.amount) > 0) || !["regular", "principal-only"].includes(p.treatment) ||
-      (p.type === "one-time" && !/^\d{4}-\d{2}-\d{2}$/.test(p.date)) ||
-      (p.type === "recurring" && (!/^\d{4}-\d{2}-\d{2}$/.test(p.startDate) || !["weekly", "biweekly", "monthly"].includes(p.frequency))) ||
-      !["one-time", "recurring"].includes(p.type))) {
-    throw new Error("One or more saved extra payments are invalid.");
+  for (const p of data.extraPayments) {
+    if (!p || typeof p !== "object" ||
+        !isFinitePositiveNumber(p.amount) ||
+        !["regular", "principal-only"].includes(p.treatment) ||
+        !["one-time", "recurring"].includes(p.type) ||
+        (p.type === "one-time" && !isValidDateString(p.date)) ||
+        (p.type === "recurring" && (
+          !isValidDateString(p.startDate) ||
+          !["weekly", "biweekly", "monthly"].includes(p.frequency) ||
+          (p.endDate !== undefined && p.endDate !== "" && (!isValidDateString(p.endDate) || p.endDate < p.startDate))
+        ))) {
+      throw new Error("One or more saved extra payments are invalid.");
+    }
   }
 }
 
@@ -833,19 +977,15 @@ elements.printSchedule.addEventListener("click", () => printReport("schedule"));
 
 initializeDates();
 elements.asOfDate.value = getLocalDateString(new Date());
-elements.historyDate.value = elements.firstPayment.value;
+elements.historyDate.value = elements.asOfDate.value;
 elements.rateChangeDate.value = elements.asOfDate.value;
-updateExtraFields();
-renderExtraList();
-renderHistoryList();
-renderRateChanges();
-updateMode();
 
 function nextNumber(entries) {
   return Math.max(0, ...entries.map(entry => Number(String(entry.id).match(/\d+$/)?.[0] ?? 0))) + 1;
 }
 
 function applyData(data) {
+    cancelEditing();
     elements.principal.value = data.mortgage.principal;
     elements.rate.value = data.mortgage.annualRatePercent;
     elements.amortization.value = data.mortgage.amortizationYears;
@@ -884,21 +1024,29 @@ function autosave() {
   }
 }
 
+let restored = false;
 try {
   const saved = localStorage.getItem(AUTOSAVE_KEY);
   if (saved) {
     const data = JSON.parse(saved);
     validateSavedMortgageData(data);
-    data.mortgage.asOfDate = getLocalDateString(new Date());
     applyData(data);
-    calculate();
+    restored = true;
   }
 } catch {
   autosaveOn = false; // never overwrite data that could not be read
   fileStatus.textContent = "Your last mortgage could not be loaded. It has not been erased.";
 }
 
-for (const type of ["input", "change", "click", "submit"]) {
+if (!restored) {
+  updateExtraFields();
+  renderExtraList();
+  renderHistoryList();
+  renderRateChanges();
+  updateMode();
+}
+
+for (const type of ["input", "change", "submit"]) {
   document.addEventListener(type, () => setTimeout(autosave));
 }
 

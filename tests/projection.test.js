@@ -610,3 +610,68 @@ test("a past rate change stays in effect for future payments", () => {
   assert.equal(result.projection.finalRegularPayment, result.regularPayment);
   assert.equal(result.projection.payoffDate, "2049-01-01");
 });
+
+test("earlier renewal payment does not look ahead at later future rate changes", () => {
+  const baseInputs = {
+    principal: 350000,
+    annualRatePercent: 4.5,
+    loanStartDate: "2025-01-01",
+    firstPaymentDate: "2025-02-01",
+    frequency: "monthly",
+    amortizationYears: 25,
+    asOfDate: "2025-06-01",
+    assumeScheduledPayments: true
+  };
+  const oneChange = calculateMortgageProjection({
+    ...baseInputs,
+    rateChanges: [{ id: "r1", date: "2026-01-01", annualRatePercent: 5 }]
+  });
+  const twoChanges = calculateMortgageProjection({
+    ...baseInputs,
+    rateChanges: [
+      { id: "r1", date: "2026-01-01", annualRatePercent: 5 },
+      { id: "r2", date: "2030-01-01", annualRatePercent: 9 }
+    ]
+  });
+  assert.equal(
+    twoChanges.projection.paymentAdjustments[0].newPayment,
+    oneChange.projection.paymentAdjustments[0].newPayment
+  );
+});
+
+test("rate change past original amortization end does not stretch payment over 100 extra years", () => {
+  const result = calculateMortgageProjection({
+    principal: 100000,
+    annualRatePercent: 5,
+    loanStartDate: "2020-01-01",
+    firstPaymentDate: "2020-02-01",
+    frequency: "monthly",
+    amortizationYears: 5,
+    asOfDate: "2024-06-01",
+    assumeScheduledPayments: false,
+    rateChanges: [{ id: "r1", date: "2026-01-01", annualRatePercent: 6 }]
+  });
+  assert.equal(result.projection.paymentAdjustments.length, 0);
+  assert.equal(result.projection.finalRegularPayment, result.regularPayment);
+});
+
+test("two partial scheduled payments on the same date replace only one due date", () => {
+  const result = calculateMortgageProjection({
+    principal: 350000,
+    annualRatePercent: 4.5,
+    loanStartDate: "2025-01-01",
+    firstPaymentDate: "2025-02-01",
+    frequency: "monthly",
+    amortizationYears: 25,
+    asOfDate: "2025-05-01",
+    assumeScheduledPayments: true,
+    historicalPayments: [
+      { id: "h1", date: "2025-03-01", amount: 900, type: "scheduled" },
+      { id: "h2", date: "2025-03-01", amount: 1037, type: "scheduled" }
+    ]
+  });
+  assert.deepEqual(
+    result.historicalPosition.history.filter(p => p.id.startsWith("auto-")).map(p => p.date),
+    ["2025-02-01", "2025-04-01", "2025-05-01"]
+  );
+});

@@ -77,3 +77,23 @@ test("historical replay uses the rate in effect for each payment period", () => 
   });
   assert.equal(result.accruedInterest, expected);
 });
+
+test("splitting a period at an unchanged rate preserves compounding", () => {
+  const split = calculateInterestAcrossRateChanges({
+    principal: 350000,
+    initialRatePercent: 4.5,
+    startDate: "2025-01-01",
+    endDate: "2025-01-15",
+    frequency: "biweekly",
+    rateChanges: [{ id: "r1", date: "2025-01-08", annualRatePercent: 4.5 }]
+  });
+  const whole = calculateInterestAcrossRateChanges({
+    principal: 350000,
+    initialRatePercent: 4.5,
+    startDate: "2025-01-01",
+    endDate: "2025-01-15",
+    frequency: "biweekly",
+    rateChanges: []
+  });
+  assert.ok(Math.abs(split - whole) <= 0.01, `Expected ${split} to match ${whole}`);
+});

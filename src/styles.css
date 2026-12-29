@@ -490,7 +490,7 @@ footer {
 }
 
 .edit-cancel {
-  margin-left: 8px;
+  margin-top: 8px;
 }
 
 @media (max-width: 520px) {
@@ -685,6 +685,9 @@ footer {
   .extra-panel,
   .print-button,
   .result-tag,
+  .file-panel,
+  #install-help,
+  #offline-status,
   footer {
     display: none !important;
   }
@@ -768,7 +771,10 @@ footer {
 }
 
 @media print {
-  #history-panel { display: block !important; break-before: page; }
+  body[data-print-section="full"] #history-panel:not([hidden]) {
+    display: block !important;
+    break-before: page;
+  }
   #history-panel #history-form,
   #history-panel #rate-change-form,
   #history-panel > .field { display: none !important; }

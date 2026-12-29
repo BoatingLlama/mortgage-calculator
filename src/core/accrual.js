@@ -44,14 +44,25 @@ export function calculateInterestBetweenDates({
 
   const elapsedDays = (end - start) / DAY_MS;
 
-  if (frequency) {
+  if (frequency !== undefined) {
+    // Validate base financial inputs before computing periodic-rate accrual.
+    calculateInterest(principal, annualRatePercent, elapsedDays, compounding);
+
     // Each full payment period earns one equivalent periodic rate; partial periods are prorated by days.
-    const m = { annually: 1, semiannually: 2, monthly: 12 }[compounding];
-    if (!m) throw new RangeError("Unsupported compounding.");
     const perYear = { weekly: 52, biweekly: 26, monthly: 12 }[frequency];
-    const periods = frequency === "monthly"
-      ? monthPosition(end, firstPaymentDate) - monthPosition(start, firstPaymentDate)
-      : elapsedDays / (frequency === "weekly" ? 7 : 14);
+    if (!perYear) {
+      throw new RangeError("Unsupported payment frequency.");
+    }
+    const m = { annually: 1, semiannually: 2, monthly: 12 }[compounding];
+    if (principal === 0 || annualRatePercent === 0 || elapsedDays === 0) return 0;
+
+    let periods;
+    if (frequency === "monthly") {
+      parseDate(firstPaymentDate, "firstPaymentDate");
+      periods = monthPosition(end, firstPaymentDate) - monthPosition(start, firstPaymentDate);
+    } else {
+      periods = elapsedDays / (frequency === "weekly" ? 7 : 14);
+    }
     const growth = Math.pow(1 + annualRatePercent / 100 / m, m * periods / perYear);
     return Math.round(principal * (growth - 1) * 100) / 100;
   }

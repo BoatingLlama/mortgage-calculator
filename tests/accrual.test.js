@@ -90,3 +90,51 @@ test("rejects unsupported compounding conventions", () => {
     compounding: "daily"
   }), RangeError);
 });
+
+test("rejects unsupported frequencies and invalid inputs when frequency is set", () => {
+  assert.throws(() => calculateInterestBetweenDates({
+    principal: 100000,
+    annualRatePercent: 5,
+    startDate: "2025-01-01",
+    endDate: "2025-01-15",
+    frequency: "daily"
+  }), RangeError);
+
+  assert.throws(() => calculateInterestBetweenDates({
+    principal: -100000,
+    annualRatePercent: 5,
+    startDate: "2025-01-01",
+    endDate: "2025-01-15",
+    frequency: "biweekly"
+  }), RangeError);
+
+  assert.throws(() => calculateInterestBetweenDates({
+    principal: 100000,
+    annualRatePercent: -5,
+    startDate: "2025-01-01",
+    endDate: "2025-01-15",
+    frequency: "biweekly"
+  }), RangeError);
+
+  assert.throws(() => calculateInterestBetweenDates({
+    principal: 100000,
+    annualRatePercent: 5,
+    startDate: "2025-01-01",
+    endDate: "2025-02-01",
+    frequency: "monthly"
+  }), TypeError);
+});
+
+test("returns zero for zero interest with frequency", () => {
+  assert.equal(
+    calculateInterestBetweenDates({
+      principal: 350000,
+      annualRatePercent: 0,
+      startDate: "2025-01-01",
+      endDate: "2025-02-01",
+      frequency: "monthly",
+      firstPaymentDate: "2025-02-01"
+    }),
+    0
+  );
+});

@@ -109,7 +109,7 @@ test("principal-only extra payment reduces the balance used for future interest"
   );
 
   const expectedInterest = calculateInterestBetweenDates({
-    principal: mortgage.principal - 1000,
+    principal: mortgage.principal - 1000 + extraDate.accruedInterestRemaining,
     annualRatePercent: mortgage.annualRatePercent,
     startDate: "2025-01-10",
     endDate: "2025-01-15",

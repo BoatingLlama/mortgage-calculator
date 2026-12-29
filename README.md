@@ -35,5 +35,5 @@ The starter page is deliberately minimal. It confirms that the project runs loca
 
 - Keep the calculation engine independent of the UI.
 - Add automated tests before relying on any financial calculation.
-- Do not round internal calculations to cents at every step.
+- Round accrued interest per interval to cents and regular scheduled payments up to cents, keeping unrounded values for intermediate rate/ratio calculations.
 - Keep all displayed money formatted to two decimal places.

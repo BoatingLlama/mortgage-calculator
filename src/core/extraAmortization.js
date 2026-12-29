@@ -13,10 +13,6 @@ function daysBetween(startDate, endDate) {
   ) / DAY_MS;
 }
 
-function roundMoney(amount) {
-  return Math.round((amount + Number.EPSILON) * 100) / 100;
-}
-
 function applyPayment(amount, balance, accruedInterest) {
   const interestPaid = Math.min(amount, accruedInterest);
   const remainingPayment = amount - interestPaid;
@@ -101,7 +97,7 @@ export function calculateAmortizationWithExtras({
     const interest = calculateInterestBetweenDates({
       frequency,
       firstPaymentDate,
-      principal: balance,
+      principal: balance > EPSILON ? balance + accruedInterest : 0,
       annualRatePercent,
       startDate: previousDate,
       endDate: date,

@@ -86,7 +86,8 @@ export function calculateHistoricalPosition({
 
   for (const payment of validatedPayments) {
     const interest = calculateInterestAcrossRateChanges({
-      principal: balance, initialRatePercent: annualRatePercent,
+      principal: balance > EPSILON ? balance + accruedInterest : 0,
+      initialRatePercent: annualRatePercent,
       startDate: previousDate, endDate: payment.date,
       rateChanges: validatedRates, compounding, frequency, firstPaymentDate
     });
@@ -154,7 +155,8 @@ export function calculateHistoricalPosition({
   }
 
   const interestSinceLastPayment = calculateInterestAcrossRateChanges({
-    principal: balance, initialRatePercent: annualRatePercent,
+    principal: balance > EPSILON ? balance + accruedInterest : 0,
+    initialRatePercent: annualRatePercent,
     startDate: previousDate, endDate: asOfDate,
     rateChanges: validatedRates, compounding, frequency, firstPaymentDate
   });

@@ -67,7 +67,7 @@ export function calculateInterestAcrossRateChanges({ principal, initialRatePerce
     const segmentEnd = dates[index + 1];
     const rate = getRateForDate({ date: segmentStart, initialRatePercent, rateChanges });
     interest += calculateInterestBetweenDates({
-      principal,
+      principal: principal + interest,
       annualRatePercent: rate,
       startDate: segmentStart,
       endDate: segmentEnd,

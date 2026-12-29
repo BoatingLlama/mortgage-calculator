@@ -130,3 +130,27 @@ test("zero-interest mortgages handle extra principal payments correctly", () => 
   assert.equal(result.paidOff, true);
   assert.ok(result.payoffDate < result.baseline.payoffDate);
 });
+
+test("splitting periods with tiny recurring mid-period extras does not invent large interest savings", () => {
+  const result = calculateAmortizationWithExtras({
+    principal: 350000,
+    annualRatePercent: 4.5,
+    loanStartDate: "2025-01-01",
+    firstPaymentDate: "2025-01-15",
+    frequency: "biweekly",
+    amortizationYears: 25,
+    extraPayments: [{
+      type: "recurring",
+      startDate: "2025-01-22",
+      frequency: "biweekly",
+      amount: 0.01,
+      treatment: "principal-only"
+    }]
+  });
+
+  // Total extra paid is ~$6.50 over 25 years; true interest savings should stay small (no compounding loss artifact).
+  assert.ok(
+    Math.abs(result.interestSaved) < 15,
+    `Expected interest savings near true value, received $${result.interestSaved.toFixed(2)}`
+  );
+});

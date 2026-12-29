@@ -64,7 +64,7 @@ function calculateRenewalPayment({
     for (const date of remainingDates) {
       currentInterest += calculateInterestAcrossRateChanges({
         ...period,
-        principal: currentBalance,
+        principal: currentBalance > EPSILON ? currentBalance + currentInterest : 0,
         initialRatePercent: annualRatePercent,
         startDate: previousDate,
         endDate: date,
@@ -100,7 +100,7 @@ function calculateRenewalPayment({
     else high = middle;
   }
 
-  return Math.ceil(high * 100) / 100;
+  return Math.ceil(high * 100 - 1e-6) / 100;
 }
 
 function simulateFuturePayments({
@@ -158,7 +158,8 @@ function simulateFuturePayments({
 
     const interest = calculateInterestAcrossRateChanges({
       ...period,
-      principal: balance, initialRatePercent: annualRatePercent,
+      principal: balance > EPSILON ? balance + accruedInterest : 0,
+      initialRatePercent: annualRatePercent,
       startDate: previousDate, endDate: date, rateChanges, compounding
     });
 
@@ -236,17 +237,16 @@ function simulateFuturePayments({
 
     const rateChange = rateChanges.find(change => change.date === date) ?? null;
     let newRegularPayment = null;
-    if (rateChange && balance + accruedInterest > EPSILON) {
+    const remainingRenewalDates = renewalPaymentDates.filter(paymentDate => paymentDate > date);
+    if (rateChange && balance + accruedInterest > EPSILON && remainingRenewalDates.length > 0) {
       newRegularPayment = calculateRenewalPayment({
         period,
         balance,
         accruedInterest,
         effectiveDate: date,
-        paymentDates: renewalPaymentDates.filter(paymentDate => paymentDate > date).length
-          ? renewalPaymentDates
-          : paymentDates,
+        paymentDates: remainingRenewalDates,
         annualRatePercent,
-        rateChanges,
+        rateChanges: rateChanges.filter(change => change.date <= date),
         compounding
       });
       if (newRegularPayment !== null) {
@@ -378,10 +378,20 @@ export function calculateMortgageProjection({
   let payments = historicalPayments;
   if (assumeScheduledPayments) {
     const due = contract.schedule.filter(row => row.date <= asOfDate && row.regularPayment > 0);
-    // An entered regular payment replaces the closest due date.
-    for (const entry of historicalPayments.filter(p => p.type === "scheduled")) {
-      const gap = row => Math.abs(daysBetween(row.date, entry.date));
-      if (due.length) due.splice(due.reduce((best, row, i) => gap(row) < gap(due[best]) ? i : best, 0), 1);
+    // Entered regular payments on the same date (e.g. split/partial) replace a single closest due date.
+    const enteredScheduledDates = new Set(
+      historicalPayments.filter(p => p.type === "scheduled").map(p => p.date)
+    );
+    for (const entryDate of enteredScheduledDates) {
+      const gap = row => Math.abs(daysBetween(row.date, entryDate));
+      if (!due.length) continue;
+      const nearestIndex = due.reduce(
+        (best, row, i) => gap(row) < gap(due[best]) ? i : best,
+        0
+      );
+      // Allow a small posting-date shift, but don't suppress an assumed payment
+      // when the entered payment is clearly for a different due date.
+      if (gap(due[nearestIndex]) <= 7) due.splice(nearestIndex, 1);
     }
     payments = [...due.map(row => ({ id: `auto-${row.date}`, date: row.date, amount: row.regularPayment, type: "scheduled" })), ...historicalPayments];
   }
